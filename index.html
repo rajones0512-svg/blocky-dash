@@ -1,0 +1,776 @@
+<!--
+  BLOCKY DASH — a 3D endless hopper in the spirit of Crossy Road.
+  Single-file build. Three.js (r128) loaded from CDN.
+  Controls: Arrow keys / WASD to hop. On touch: tap or swipe.
+  Author note: written to be readable and tweakable — every tuning
+  constant lives in the CONFIG block near the top.
+-->
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<style>
+  :root{
+    --sky-top:#aee9ff;
+    --sky-bot:#e9f7ff;
+    --ink:#1f2a36;
+    --cream:#fff7e6;
+    --grass:#7bc043;
+    --sun:#ffd23f;
+    --tomato:#ff5a4d;
+    --shadow:0 8px 0 rgba(20,40,30,.18);
+    --round:18px;
+    --font: "Trebuchet MS","Segoe UI",system-ui,-apple-system,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#bfeefc;font-family:var(--font);color:var(--ink);
+    -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+  #stage{position:fixed;inset:0;display:block}
+  #ui{position:fixed;inset:0;pointer-events:none}
+
+  /* score readout — top-left, big and chunky */
+  #score{
+    position:absolute;top:18px;left:20px;
+    font-weight:900;font-size:clamp(34px,7vw,72px);
+    color:#fff;text-shadow:0 4px 0 rgba(20,50,30,.35),0 2px 0 #2c7a1f;
+    letter-spacing:.5px;line-height:1;
+  }
+  #best{
+    position:absolute;top:18px;right:20px;text-align:right;
+    font-weight:800;font-size:clamp(13px,2.6vw,18px);
+    color:#fff;text-shadow:0 2px 0 rgba(20,50,30,.4);opacity:.95
+  }
+  #best b{display:block;font-size:clamp(20px,4vw,30px)}
+
+  /* full-screen panels (start / dead) */
+  .panel{position:absolute;inset:0;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;gap:18px;
+    background:radial-gradient(120% 120% at 50% 30%,rgba(255,255,255,.18),rgba(20,40,55,.55));
+    backdrop-filter:blur(2px);pointer-events:auto}
+  .panel.hidden{display:none}
+  .card{
+    background:var(--cream);border-radius:var(--round);
+    padding:26px 30px 30px;width:min(86vw,430px);text-align:center;
+    box-shadow:0 16px 0 rgba(20,40,30,.22),0 0 0 6px rgba(255,255,255,.5) inset;
+  }
+  .logo{font-weight:900;font-size:clamp(38px,9vw,60px);line-height:.92;color:var(--ink)}
+  .logo span{color:var(--tomato)}
+  .tag{margin-top:8px;font-size:clamp(13px,3vw,16px);color:#5b6b76;font-weight:700}
+  .tip{margin-top:16px;font-size:13px;color:#7a8893;line-height:1.5}
+  .tip kbd{background:#fff;border-radius:7px;padding:2px 7px;font-weight:800;
+    box-shadow:0 2px 0 #cfd8de;border:1px solid #e3eaee;font-family:var(--font)}
+  .btn{
+    pointer-events:auto;cursor:pointer;border:none;margin-top:20px;
+    font-family:var(--font);font-weight:900;font-size:clamp(18px,4.5vw,24px);color:#fff;
+    background:var(--grass);padding:15px 30px;border-radius:16px;
+    box-shadow:0 7px 0 #4f8f25;transition:transform .06s,box-shadow .06s;
+  }
+  .btn:active{transform:translateY(5px);box-shadow:0 2px 0 #4f8f25}
+  .btn.red{background:var(--tomato);box-shadow:0 7px 0 #c23b30}
+  .btn.red:active{box-shadow:0 2px 0 #c23b30}
+  .deadbig{font-weight:900;font-size:clamp(30px,8vw,46px);color:var(--ink)}
+  .scoreline{display:flex;gap:30px;justify-content:center;margin-top:6px}
+  .scoreline div{font-weight:800;color:#5b6b76;font-size:13px}
+  .scoreline b{display:block;font-size:clamp(28px,7vw,40px);color:var(--ink)}
+
+  /* quality / sound toggles */
+  #tools{position:absolute;bottom:14px;right:14px;display:flex;gap:8px;pointer-events:auto}
+  .chip{cursor:pointer;border:none;font-family:var(--font);font-weight:800;font-size:12px;
+    color:#1f2a36;background:rgba(255,255,255,.85);padding:9px 12px;border-radius:11px;
+    box-shadow:0 3px 0 rgba(20,40,30,.18)}
+  .chip.off{opacity:.5}
+
+  /* d-pad for touch */
+  #pad{position:absolute;bottom:18px;left:18px;width:172px;height:172px;pointer-events:auto;
+    display:none;opacity:.92}
+  #pad.show{display:block}
+  .pbtn{position:absolute;width:58px;height:58px;border:none;border-radius:14px;
+    background:rgba(255,255,255,.9);box-shadow:0 4px 0 rgba(20,40,30,.22);
+    font-size:24px;font-weight:900;color:#33414c;display:flex;align-items:center;justify-content:center}
+  .pbtn:active{transform:translateY(3px);box-shadow:0 1px 0 rgba(20,40,30,.22)}
+  .pup{top:0;left:57px}.pdown{bottom:0;left:57px}.pleft{top:57px;left:0}.pright{top:57px;right:0}
+  @media (hover:none) and (pointer:coarse){ #pad.auto{display:block} }
+</style>
+
+<canvas id="stage"></canvas>
+
+<div id="ui">
+  <div id="score">0</div>
+  <div id="best">BEST<b id="bestNum">0</b></div>
+
+  <div id="tools">
+    <button class="chip" id="sndChip">🔊 Sound</button>
+    <button class="chip" id="qChip">✨ 4K</button>
+  </div>
+
+  <div id="pad" class="auto">
+    <button class="pbtn pup" data-dir="up">▲</button>
+    <button class="pbtn pleft" data-dir="left">◀</button>
+    <button class="pbtn pright" data-dir="right">▶</button>
+    <button class="pbtn pdown" data-dir="down">▼</button>
+  </div>
+
+  <div class="panel" id="startPanel">
+    <div class="card">
+      <div class="logo">BLOCKY<br><span>DASH</span></div>
+      <div class="tag">Hop forever. Don't get squished.</div>
+      <div class="tip">
+        <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> or <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to hop.<br>
+        On a phone: swipe or use the buttons.<br>
+        Ride the logs. Dodge the cars. Beat the trains.
+      </div>
+      <button class="btn" id="playBtn">PLAY ▶</button>
+    </div>
+  </div>
+
+  <div class="panel hidden" id="deadPanel">
+    <div class="card">
+      <div class="deadbig" id="deadReason">SQUISHED!</div>
+      <div class="scoreline">
+        <div>SCORE<b id="deadScore">0</b></div>
+        <div>BEST<b id="deadBest">0</b></div>
+      </div>
+      <button class="btn red" id="againBtn">TRY AGAIN ↻</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+"use strict";
+/* ============================================================
+   CONFIG — every gameplay/feel number lives here.
+   ============================================================ */
+const CFG = {
+  COLS: 8,            // playable columns are -COLS..COLS
+  TILE: 1,            // world size of one grid cell
+  AHEAD: 22,          // rows generated in front of the player
+  BEHIND: 6,          // rows kept behind before cleanup
+  HOP_TIME: 0.12,     // seconds per hop
+  HOP_HEIGHT: 0.55,   // arc height of a hop
+  IDLE_LIMIT: 5.0,    // seconds standing still before the eagle comes
+  CAM_OFFSET: new THREE.Vector3(7, 15.5, 11), // isometric camera offset
+  VIEW: 10.5,         // orthographic half-height (zoom)
+  CHICK: 0xfff3d6,    // body colour
+};
+
+/* lane palette — alternating shades read as distinct rows */
+const COL = {
+  grassA: 0x7bc043, grassB: 0x6fb53b,
+  roadA:  0x4a4f57, roadB:  0x44494f,
+  rail:   0x6b6f76, tie: 0x8a5a32,
+  water:  0x3aa0e6, waterDeep: 0x2f8fd6,
+  log:    0x8a5a2b, tree: 0x3f7d27, trunk:0x6b4426,
+};
+
+/* ============================================================
+   RENDERER / SCENE / CAMERA
+   ============================================================ */
+const canvas = document.getElementById('stage');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true });
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+let hiDPI = false; // "4K" toggle
+function applyDPR(){
+  const cap = hiDPI ? 3 : 1.5;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap));
+}
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xbfeefc);
+scene.fog = new THREE.Fog(0xbfeefc, 36, 64);
+
+let camera;
+function buildCamera(){
+  const a = window.innerWidth / window.innerHeight;
+  const d = CFG.VIEW;
+  camera = new THREE.OrthographicCamera(-d*a, d*a, d, -d, 0.1, 400);
+}
+buildCamera();
+
+/* lighting — soft key light that casts the chunky shadows */
+const sun = new THREE.DirectionalLight(0xffffff, 1.05);
+sun.position.set(12, 26, 10);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+const S = 26;
+sun.shadow.camera.left=-S; sun.shadow.camera.right=S;
+sun.shadow.camera.top=S; sun.shadow.camera.bottom=-S;
+sun.shadow.camera.near=1; sun.shadow.camera.far=90;
+sun.shadow.bias = -0.0005;
+scene.add(sun);
+scene.add(sun.target);
+scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+scene.add(new THREE.HemisphereLight(0xddf6ff, 0x5a7a3a, 0.45));
+
+/* ============================================================
+   SMALL MESH HELPERS
+   ============================================================ */
+function box(w,h,d,color,flat){
+  const m = new THREE.Mesh(
+    new THREE.BoxGeometry(w,h,d),
+    new THREE.MeshStandardMaterial({ color, flatShading:!!flat, roughness:.95, metalness:0 })
+  );
+  return m;
+}
+function group(...kids){ const g=new THREE.Group(); kids.forEach(k=>g.add(k)); return g; }
+
+/* The hero: a blocky little fowl built from boxes. */
+function makeChick(){
+  const g = new THREE.Group();
+  const body = box(.62,.55,.62, CFG.CHICK); body.position.y=.5; g.add(body);
+  const head = box(.5,.45,.5, CFG.CHICK); head.position.y=1.02; g.add(head);
+  const beak = box(.18,.16,.22, 0xff9f1c); beak.position.set(0,.98,.33); g.add(beak);
+  const comb = box(.12,.18,.32, 0xff5a4d); comb.position.set(0,1.32,0); g.add(comb);
+  const lEye = box(.09,.09,.06, 0x1f2a36); lEye.position.set(-.16,1.06,.26); g.add(lEye);
+  const rEye = box(.09,.09,.06, 0x1f2a36); rEye.position.set(.16,1.06,.26); g.add(rEye);
+  const lWing= box(.1,.34,.4, 0xf3e2b0); lWing.position.set(-.36,.5,0); g.add(lWing);
+  const rWing= box(.1,.34,.4, 0xf3e2b0); rWing.position.set(.36,.5,0); g.add(rWing);
+  const lLeg = box(.1,.22,.1, 0xff9f1c); lLeg.position.set(-.16,.11,0); g.add(lLeg);
+  const rLeg = box(.1,.22,.1, 0xff9f1c); rLeg.position.set(.16,.11,0); g.add(rLeg);
+  g.traverse(o=>{ if(o.isMesh){o.castShadow=true;o.receiveShadow=true;} });
+  return g;
+}
+
+function makeCar(color){
+  const g = new THREE.Group();
+  const base = box(1.7,.45,.95,color); base.position.y=.35; g.add(base);
+  const roof = box(1.05,.42,.85, color); roof.position.set(-.05,.74,0); g.add(roof);
+  const win  = box(.5,.3,.78, 0xbfeaff); win.position.set(.18,.74,0); g.add(win);
+  for(const sx of [-.55,.55]) for(const sz of [-.42,.42]){
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(.2,.2,.18,12),
+      new THREE.MeshStandardMaterial({color:0x1c1c1c,roughness:1}));
+    w.rotation.z=Math.PI/2; w.position.set(sx,.18,sz); g.add(w);
+  }
+  const lz = color;
+  g.traverse(o=>{ if(o.isMesh){o.castShadow=true;o.receiveShadow=true;} });
+  return g;
+}
+
+function makeTruck(){
+  const g = new THREE.Group();
+  const cab = box(.8,.7,.95, 0xff5a4d); cab.position.set(.95,.55,0); g.add(cab);
+  const cargo = box(1.7,.85,.95, 0xf2f2f2); cargo.position.set(-.45,.62,0); g.add(cargo);
+  for(const sx of [-.9,-.1,.95]){
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(.22,.22,.2,12),
+      new THREE.MeshStandardMaterial({color:0x1c1c1c,roughness:1}));
+    w.rotation.z=Math.PI/2; w.position.set(sx,.2,.42); g.add(w);
+    const w2=w.clone(); w2.position.z=-.42; g.add(w2);
+  }
+  g.traverse(o=>{ if(o.isMesh){o.castShadow=true;o.receiveShadow=true;} });
+  return g;
+}
+
+function makeLog(len){
+  const g = new THREE.Group();
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(.34,.34,len,14),
+    new THREE.MeshStandardMaterial({color:COL.log, roughness:1, flatShading:true}));
+  m.rotation.z = Math.PI/2; m.position.y=.28; g.add(m);
+  // end caps a touch lighter
+  for(const sx of [-len/2, len/2]){
+    const cap=new THREE.Mesh(new THREE.CylinderGeometry(.345,.345,.04,14),
+      new THREE.MeshStandardMaterial({color:0xa9762f}));
+    cap.rotation.z=Math.PI/2; cap.position.set(sx,.28,0); g.add(cap);
+  }
+  g.traverse(o=>{ if(o.isMesh){o.castShadow=true;o.receiveShadow=true;} });
+  return g;
+}
+
+function makeTree(){
+  const g = new THREE.Group();
+  const trunk = box(.3,.7,.3, COL.trunk); trunk.position.y=.35; g.add(trunk);
+  const h = .9 + Math.random()*1.1;
+  const top = box(1,h,1, COL.tree, true); top.position.y=.7+h/2; g.add(top);
+  g.traverse(o=>{ if(o.isMesh){o.castShadow=true;o.receiveShadow=true;} });
+  return g;
+}
+
+function makeTrain(){
+  const g = new THREE.Group();
+  const body = box(6.6,1.1,.95, 0x394a8a); body.position.y=.7; g.add(body);
+  const top = box(6.2,.4,.8, 0x2c3a70); top.position.y=1.35; g.add(top);
+  for(let i=-2;i<=2;i++){ const w=box(.5,.4,.85,0xbfeaff); w.position.set(i*1.2,.95,0); g.add(w); }
+  const head = box(.5,.5,.5, 0xffe66d); head.position.set(3.4,.95,.5); g.add(head);
+  g.traverse(o=>{ if(o.isMesh){o.castShadow=true;o.receiveShadow=true;} });
+  return g;
+}
+
+/* ============================================================
+   WORLD STATE
+   ============================================================ */
+const lanes = new Map();           // row index -> lane object
+const worldRoot = new THREE.Group();
+scene.add(worldRoot);
+
+const CAR_COLORS = [0xff5a4d,0x4a9df0,0xffd23f,0x9b5de5,0x00bbf9,0xf15bb5,0x2ec4b6,0xfb8b24];
+const rand = (a,b)=> a + Math.random()*(b-a);
+const choice = arr => arr[(Math.random()*arr.length)|0];
+
+function laneTile(row, type){
+  let c1, c2;
+  if(type==='grass'){ c1=COL.grassA; c2=COL.grassB; }
+  else if(type==='road'){ c1=COL.roadA; c2=COL.roadB; }
+  else if(type==='rail'){ c1=COL.rail; c2=COL.rail; }
+  else { c1=COL.water; c2=COL.waterDeep; }
+  const w = (CFG.COLS*2+8)*CFG.TILE;
+  const t = box(w, .3, CFG.TILE, (row%2? c1:c2));
+  t.position.set(0, -0.15, -row*CFG.TILE);
+  t.receiveShadow = true;
+  return t;
+}
+
+function buildLane(row){
+  if(lanes.has(row)) return;
+  // first few rows are guaranteed safe grass
+  let type;
+  if(row <= 3){ type='grass'; }
+  else {
+    const r = Math.random();
+    // difficulty creeps: more road/rail as you go
+    const hazard = Math.min(.78, .42 + row*0.0016);
+    if(r < hazard){
+      const k = Math.random();
+      type = k<.5 ? 'road' : (k<.78 ? 'water' : 'rail');
+    } else type='grass';
+    // never two waters dangerously deep in a row without checking prev — keep simple
+  }
+
+  const lane = { row, type, tile:null, group:new THREE.Group(), cars:[], logs:[],
+                 train:null, trees:new Set(), dir:0, speed:0, trainTimer:0, trainWarn:0 };
+  lane.group.position.z = 0;
+  lane.tile = laneTile(row, type);
+  lane.group.add(lane.tile);
+
+  if(type==='grass'){
+    // scatter trees but keep the center spawn column clear on early rows
+    const n = (Math.random()*4)|0;
+    const used = new Set();
+    for(let i=0;i<n;i++){
+      let c = (Math.random()*(CFG.COLS*2+1)|0) - CFG.COLS;
+      if(used.has(c)) continue; used.add(c);
+      if(row<=3 && Math.abs(c)<=1) continue;
+      const tr = makeTree();
+      tr.position.set(c*CFG.TILE, 0, -row*CFG.TILE);
+      lane.group.add(tr); lane.trees.add(c);
+    }
+  }
+  else if(type==='road'){
+    lane.dir = Math.random()<.5 ? 1 : -1;
+    lane.speed = rand(2.4, 5.2);
+    const truck = Math.random()<.28;
+    const gap = truck ? rand(5,7) : rand(3.4,5.5);
+    const span = CFG.COLS*2+8;
+    let x = -span/2;
+    while(x < span/2){
+      const mk = truck ? makeTruck() : makeCar(choice(CAR_COLORS));
+      mk.position.set(x*CFG.TILE, 0, -row*CFG.TILE);
+      if(lane.dir<0) mk.rotation.y = Math.PI;
+      mk.userData = { x, half: truck?1.6:1.0 };
+      lane.group.add(mk); lane.cars.push(mk);
+      x += gap;
+    }
+  }
+  else if(type==='water'){
+    lane.dir = Math.random()<.5 ? 1 : -1;
+    lane.speed = rand(1.3, 2.6);
+    const span = CFG.COLS*2+6;
+    let x = -span/2;
+    while(x < span/2){
+      const len = choice([2,3,3,4]);
+      const lg = makeLog(len);
+      lg.position.set(x*CFG.TILE, 0, -row*CFG.TILE);
+      lg.userData = { x, half: len/2 };
+      lane.group.add(lg); lane.logs.push(lg);
+      x += len + rand(1.4, 2.8);
+    }
+  }
+  else if(type==='rail'){
+    // railroad ties down the lane
+    for(let c=-CFG.COLS-2;c<=CFG.COLS+2;c+=1){
+      const tie = box(.9,.06,.18, COL.tie);
+      tie.position.set(c*CFG.TILE, .02, -row*CFG.TILE);
+      tie.receiveShadow=true; lane.group.add(tie);
+    }
+    const railL = box((CFG.COLS*2+8)*CFG.TILE,.08,.08,0xb9bcc4);
+    railL.position.set(0,.08,-row*CFG.TILE+.28); lane.group.add(railL);
+    const railR = railL.clone(); railR.position.z=-row*CFG.TILE-.28; lane.group.add(railR);
+    lane.dir = Math.random()<.5?1:-1;
+    lane.trainTimer = rand(2.5, 6);
+    // warning light
+    const light = box(.001,.001,.001,0x000000); lane.warnLight=light;
+  }
+
+  worldRoot.add(lane.group);
+  lanes.set(row, lane);
+}
+
+function ensureLanes(centerRow){
+  for(let r = centerRow - CFG.BEHIND; r <= centerRow + CFG.AHEAD; r++){
+    if(r>=0) buildLane(r);
+  }
+  // cleanup far-behind lanes
+  for(const [r, lane] of lanes){
+    if(r < centerRow - CFG.BEHIND - 2){
+      worldRoot.remove(lane.group);
+      lane.group.traverse(o=>{ if(o.geometry)o.geometry.dispose?.(); });
+      lanes.delete(r);
+    }
+  }
+}
+
+/* ============================================================
+   PLAYER
+   ============================================================ */
+const player = makeChick();
+scene.add(player);
+
+const P = {
+  row:0, col:0,
+  x:0, z:0,            // continuous world pos (z = -row*TILE)
+  onLog:null,
+  hopping:false, hopT:0,
+  fromX:0,fromZ:0,toX:0,toZ:0, faceFrom:0, faceTo:0,
+  alive:false, idle:0,
+};
+
+function resetPlayer(){
+  P.row=0; P.col=0; P.x=0; P.z=0; P.onLog=null;
+  P.hopping=false; P.hopT=0; P.alive=true; P.idle=0;
+  player.rotation.set(0,Math.PI,0); player.scale.set(1,1,1);
+  player.position.set(0,0,0);
+  queuedDir=null;
+}
+
+/* ============================================================
+   INPUT
+   ============================================================ */
+let bestScore = 0;
+let queuedDir = null;            // buffers a press made mid-hop
+function tryHop(dir){
+  if(!P.alive) return;
+  if(P.hopping){ queuedDir = dir; return; }   // remember fast presses
+  let nr=P.row, nc=P.col, face=player.rotation.y;
+  if(dir==='up'){ nr=P.row+1; face=Math.PI; }
+  else if(dir==='down'){ nr=P.row-1; face=0; }
+  else if(dir==='left'){ nc=P.col-1; face=-Math.PI/2; }
+  else if(dir==='right'){ nc=P.col+1; face=Math.PI/2; }
+
+  if(nc < -CFG.COLS || nc > CFG.COLS) return;     // wall
+  if(nr < 0) return;                               // can't go before start
+
+  const lane = lanes.get(nr);
+  if(lane && lane.type==='grass' && lane.trees.has(nc)) return; // tree blocks
+
+  // begin hop
+  P.fromX = P.x; P.fromZ = P.z;
+  // target uses current x if drifting on a log and moving forward/back
+  let baseX = P.onLog ? P.x : P.col*CFG.TILE;
+  P.toX = (dir==='left') ? baseX-CFG.TILE
+        : (dir==='right')? baseX+CFG.TILE
+        : Math.round(baseX/CFG.TILE)*CFG.TILE; // snap when moving forward/back
+  P.toZ = -nr*CFG.TILE;
+  P.faceFrom = player.rotation.y; P.faceTo = face;
+  P.row=nr; P.col = Math.round(P.toX/CFG.TILE);
+  P.hopping=true; P.hopT=0; P.idle=0;
+  blip(520, .07);
+}
+
+const keyMap = {ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',
+  ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right'};
+addEventListener('keydown', e=>{
+  const d = keyMap[e.code];
+  if(d){ e.preventDefault();
+    if(!P.alive && !startPanel.classList.contains('hidden')) return;
+    tryHop(d);
+  }
+});
+
+// touch: swipe + tap zones
+let tStart=null;
+canvas.addEventListener('touchstart', e=>{ tStart={x:e.touches[0].clientX,y:e.touches[0].clientY,t:Date.now()}; },{passive:true});
+canvas.addEventListener('touchend', e=>{
+  if(!tStart) return;
+  const t=e.changedTouches[0];
+  const dx=t.clientX-tStart.x, dy=t.clientY-tStart.y;
+  const dist=Math.hypot(dx,dy);
+  if(dist<24){ tryHop('up'); }            // tap = forward
+  else if(Math.abs(dx)>Math.abs(dy)) tryHop(dx>0?'right':'left');
+  else tryHop(dy>0?'down':'up');
+  tStart=null;
+},{passive:true});
+
+// d-pad buttons
+document.getElementById('pad').addEventListener('click', e=>{
+  const d = e.target.getAttribute('data-dir'); if(d) tryHop(d);
+});
+
+/* ============================================================
+   AUDIO (tiny synth — no assets)
+   ============================================================ */
+let actx=null, soundOn=true;
+function blip(freq, dur, type='square'){
+  if(!soundOn) return;
+  try{
+    actx = actx || new (window.AudioContext||window.webkitAudioContext)();
+    const o=actx.createOscillator(), g=actx.createGain();
+    o.type=type; o.frequency.value=freq;
+    g.gain.value=.06; o.connect(g); g.connect(actx.destination);
+    o.start(); o.frequency.exponentialRampToValueAtTime(freq*1.5, actx.currentTime+dur);
+    g.gain.exponentialRampToValueAtTime(.0001, actx.currentTime+dur);
+    o.stop(actx.currentTime+dur+.02);
+  }catch(_){}
+}
+function deathSound(){
+  if(!soundOn) return;
+  try{
+    actx = actx || new (window.AudioContext||window.webkitAudioContext)();
+    const o=actx.createOscillator(), g=actx.createGain();
+    o.type='sawtooth'; o.frequency.value=440;
+    o.frequency.exponentialRampToValueAtTime(90, actx.currentTime+.5);
+    g.gain.value=.12; g.gain.exponentialRampToValueAtTime(.0001, actx.currentTime+.55);
+    o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime+.6);
+  }catch(_){}
+}
+
+/* ============================================================
+   GAME FLOW
+   ============================================================ */
+const scoreEl = document.getElementById('score');
+const bestNumEl = document.getElementById('bestNum');
+const startPanel = document.getElementById('startPanel');
+const deadPanel = document.getElementById('deadPanel');
+let score=0, running=false, deadTimer=0, gameOver=false;
+
+function startGame(){
+  // wipe world
+  for(const [r,lane] of lanes){ worldRoot.remove(lane.group); }
+  lanes.clear();
+  resetPlayer();
+  ensureLanes(0);
+  score=0; scoreEl.textContent='0';
+  running=true; P.alive=true; gameOver=false; sinkStart=false; deadTimer=0;
+  startPanel.classList.add('hidden');
+  deadPanel.classList.add('hidden');
+  // snap camera
+  camTarget.set(0,0,0); camera.position.copy(CFG.CAM_OFFSET);
+  camera.lookAt(0,0,0);
+}
+
+function die(reason){
+  if(!P.alive) return;
+  P.alive=false; running=false; gameOver=true; deadTimer=0;
+  deathSound();
+  if(score>bestScore){ bestScore=score; bestNumEl.textContent=bestScore; }
+  document.getElementById('deadReason').textContent=reason;
+  document.getElementById('deadScore').textContent=score;
+  document.getElementById('deadBest').textContent=bestScore;
+  setTimeout(()=>deadPanel.classList.remove('hidden'), 650);
+}
+
+document.getElementById('playBtn').onclick = ()=>{ resumeAudio(); startGame(); };
+document.getElementById('againBtn').onclick = ()=>{ resumeAudio(); startGame(); };
+function resumeAudio(){ try{ actx=actx||new(window.AudioContext||window.webkitAudioContext)(); actx.resume(); }catch(_){} }
+
+// toggles
+const sndChip=document.getElementById('sndChip'), qChip=document.getElementById('qChip');
+sndChip.onclick=()=>{ soundOn=!soundOn; sndChip.classList.toggle('off',!soundOn);
+  sndChip.textContent = soundOn?'🔊 Sound':'🔇 Muted'; };
+qChip.onclick=()=>{ hiDPI=!hiDPI; qChip.classList.toggle('off',!hiDPI);
+  qChip.textContent = hiDPI?'✨ 4K':'✨ HD'; applyDPR(); };
+qChip.classList.add('off'); qChip.textContent='✨ HD';
+
+/* ============================================================
+   UPDATE LOOP
+   ============================================================ */
+const camTarget = new THREE.Vector3(0,0,0);
+const clock = new THREE.Clock();
+
+function updateLaneEntities(dt){
+  for(const [row, lane] of lanes){
+    if(lane.type==='road'){
+      const span = (CFG.COLS+5)*CFG.TILE;
+      for(const car of lane.cars){
+        car.userData.x += lane.dir * lane.speed * dt;
+        if(car.userData.x >  span) car.userData.x -= span*2;
+        if(car.userData.x < -span) car.userData.x += span*2;
+        car.position.x = car.userData.x*CFG.TILE;
+      }
+    }
+    else if(lane.type==='water'){
+      const span = (CFG.COLS+5)*CFG.TILE;
+      for(const lg of lane.logs){
+        lg.userData.x += lane.dir * lane.speed * dt / CFG.TILE;
+        if(lg.userData.x >  span) lg.userData.x -= span*2;
+        if(lg.userData.x < -span) lg.userData.x += span*2;
+        lg.position.x = lg.userData.x*CFG.TILE;
+      }
+    }
+    else if(lane.type==='rail'){
+      lane.trainTimer -= dt;
+      if(lane.train){
+        lane.train.userData.x += lane.dir * 14 * dt;
+        lane.train.position.x = lane.train.userData.x*CFG.TILE;
+        if(Math.abs(lane.train.userData.x) > CFG.COLS+10){
+          lane.group.remove(lane.train); lane.train=null;
+          lane.trainTimer = rand(3,7);
+        }
+      } else if(lane.trainTimer < 1 && lane.trainTimer > 0){
+        // warning blink: flash the lane tile
+        lane.tile.material.color.setHex( (Math.floor(clock.elapsedTime*8)%2)? 0xff5a4d : COL.rail );
+      } else if(lane.trainTimer <= 0){
+        lane.tile.material.color.setHex(COL.rail);
+        const tr = makeTrain();
+        const startX = lane.dir>0 ? -(CFG.COLS+9) : (CFG.COLS+9);
+        tr.userData={x:startX}; tr.position.set(startX*CFG.TILE,0,-row*CFG.TILE);
+        if(lane.dir<0) tr.rotation.y=Math.PI;
+        lane.group.add(tr); lane.train=tr;
+        if(soundOn) blip(180,.25,'sawtooth');
+      }
+    }
+  }
+}
+
+function updatePlayer(dt){
+  if(!P.alive) return;
+
+  // idle eagle pressure
+  if(!P.hopping){
+    P.idle += dt;
+    if(P.idle > CFG.IDLE_LIMIT){ die('THE EAGLE GOT YOU!'); return; }
+  }
+
+  // hop animation
+  if(P.hopping){
+    P.hopT += dt / CFG.HOP_TIME;
+    const t = Math.min(P.hopT, 1);
+    P.x = P.fromX + (P.toX-P.fromX)*t;
+    P.z = P.fromZ + (P.toZ-P.fromZ)*t;
+    const jump = Math.sin(t*Math.PI)*CFG.HOP_HEIGHT;
+    player.position.set(P.x, jump, P.z);
+    // squash & stretch
+    const s = 1 + Math.sin(t*Math.PI)*0.12;
+    player.scale.set(1/Math.sqrt(s),s,1/Math.sqrt(s));
+    // turn toward facing
+    let df = P.faceTo - P.faceFrom;
+    while(df>Math.PI) df-=2*Math.PI; while(df<-Math.PI) df+=2*Math.PI;
+    player.rotation.y = P.faceFrom + df*t;
+    if(P.hopT>=1){
+      P.hopping=false; player.scale.set(1,1,1); player.rotation.y=P.faceTo;
+      P.x=P.toX; P.z=P.toZ;
+      if(P.row>score){ score=P.row; scoreEl.textContent=score; if(score>bestScore){bestScore=score;bestNumEl.textContent=bestScore;} }
+      ensureLanes(P.row);
+      if(queuedDir){ const d=queuedDir; queuedDir=null; tryHop(d); }
+    }
+  }
+
+  const lane = lanes.get(P.row);
+
+  // water logic — must ride a log
+  if(lane && lane.type==='water' && !P.hopping){
+    let riding=null;
+    for(const lg of lane.logs){
+      const lx = lg.userData.x*CFG.TILE;
+      if(Math.abs(P.x - lx) < lg.userData.half*CFG.TILE){ riding=lg; break; }
+    }
+    if(riding){
+      P.onLog=riding;
+      P.x += lane.dir * lane.speed * dt;     // drift with the log
+      P.col = Math.round(P.x/CFG.TILE);
+      player.position.x = P.x;
+      if(Math.abs(P.x) > (CFG.COLS+1.5)*CFG.TILE){ die('CARRIED OFF!'); return; }
+    } else {
+      // drown
+      P.onLog=null;
+      die('SPLASH!');
+      // sink animation handled by deadTimer below
+      sinkStart = true;
+      return;
+    }
+  } else {
+    P.onLog=null;
+  }
+
+  // road collision
+  if(lane && lane.type==='road' && !P.hopping){
+    for(const car of lane.cars){
+      const cx = car.userData.x*CFG.TILE;
+      if(Math.abs(P.x - cx) < (car.userData.half + 0.35)*CFG.TILE){ die('SQUISHED!'); return; }
+    }
+  }
+
+  // train collision
+  if(lane && lane.type==='rail' && lane.train && !P.hopping){
+    const tx = lane.train.userData.x*CFG.TILE;
+    if(Math.abs(P.x - tx) < 3.5*CFG.TILE){ die('FLATTENED BY TRAIN!'); return; }
+  }
+}
+
+// also detect mid-hop arrival onto a hazard already occupied (car overlapping landing)
+// handled next frame since hopping flag clears.
+
+let sinkStart=false;
+function updateDeath(dt){
+  if(P.alive) return;
+  deadTimer += dt;
+  if(sinkStart){
+    player.position.y = -deadTimer*1.6;
+    player.rotation.z += dt*4;
+    if(deadTimer>1) sinkStart=false;
+  } else {
+    // little spin-out
+    player.rotation.y += dt*6;
+    player.scale.y = Math.max(.2, 1 - deadTimer*1.2);
+  }
+}
+
+function updateCamera(dt){
+  // follow forward progress; keep x centered on the lane
+  const targetZ = -P.row*CFG.TILE;
+  camTarget.z += (targetZ - camTarget.z) * Math.min(1, dt*6);
+  camera.position.set(
+    CFG.CAM_OFFSET.x,
+    CFG.CAM_OFFSET.y,
+    camTarget.z + CFG.CAM_OFFSET.z
+  );
+  camera.lookAt(0, 0, camTarget.z);
+  // keep shadow camera following
+  sun.position.set(12, 26, camTarget.z+10);
+  sun.target.position.set(0,0,camTarget.z);
+}
+
+function loop(){
+  requestAnimationFrame(loop);
+  let dt = clock.getDelta();
+  if(dt>0.05) dt=0.05; // clamp big frame gaps
+
+  // world entities animate even on the menu / death screen for life
+  updateLaneEntities(dt);
+  if(running){
+    updatePlayer(dt);
+  }
+  if(gameOver) updateDeath(dt);
+  updateCamera(dt);
+
+  renderer.render(scene, camera);
+}
+
+/* ============================================================
+   RESIZE / BOOT
+   ============================================================ */
+function resize(){
+  const w=window.innerWidth, h=window.innerHeight;
+  renderer.setSize(w,h,false);
+  applyDPR();
+  const a=w/h, d=CFG.VIEW;
+  camera.left=-d*a; camera.right=d*a; camera.top=d; camera.bottom=-d;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+
+// build an idle preview world behind the start panel
+ensureLanes(0);
+resetPlayer(); P.alive=false;
+resize();
+camTarget.set(0,0,0);
+clock.start();
+loop();
+</script>
