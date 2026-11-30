@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Grok Bot Dashboard</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <p class="eyebrow">Local overview</p>
+      <h1>Grok Bot Dashboard</h1>
+      <p class="lede">A quiet place to remember how your bots are reached, and to keep a few notes on this machine.</p>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <p class="static-note" role="note">
+      This page is static. It does not sign in, call an API, or open a bot session.
+      Real bot access happens in Grok chat.
+    </p>
+
+    <section class="cards" aria-label="Overview">
+      <article class="card">
+        <h2>About</h2>
+        <p>
+          This dashboard is a plain HTML page. It describes where bots live and
+          gives you a scratchpad that never leaves the browser. Nothing here
+          starts, stops, or messages a bot.
+        </p>
+      </article>
+
+      <article class="card">
+        <h2>How to reach your bots</h2>
+        <p>
+          Open Grok chat and talk to the bot there. That conversation is the
+          access path. This folder is only a local reference you can open in
+          any browser.
+        </p>
+      </article>
+
+      <article class="card">
+        <h2>Status</h2>
+        <p>
+          No live connection. There is no token, inbox, or message stream on
+          this page. The only thing that changes is the note you save below,
+          and that stays in this browser.
+        </p>
+      </article>
+    </section>
+
+    <section class="notes" aria-labelledby="notes-heading">
+      <div class="notes-heading">
+        <h2 id="notes-heading">Local notes</h2>
+        <p>Stored in this browser under the key <code>grokDashboardNotes</code>. Typing saves automatically.</p>
+      </div>
+      <label class="visually-hidden" for="notes">Local notes</label>
+      <textarea id="notes" name="notes" rows="8" placeholder="Write a reminder for yourself. It stays on this device." autocomplete="off" spellcheck="true"></textarea>
+      <div class="notes-bar">
+        <div class="notes-actions">
+          <button type="button" id="save-notes">Save</button>
+          <button type="button" id="clear-notes" class="button-quiet">Clear</button>
+        </div>
+        <p id="notes-status" class="status" role="status" aria-live="polite"></p>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
