@@ -17,54 +17,94 @@
 
   <main class="wrap">
     <p class="static-note" role="note">
-      This page is static. It does not sign in, call an API, or open a bot session.
+      This page is static. It does not call an API or open a bot session.
       Real bot access happens in Grok chat.
     </p>
+    <p class="lock-note" role="note">
+      This is a local lock for this browser, not server-side account security.
+    </p>
 
-    <section class="cards" aria-label="Overview">
-      <article class="card">
-        <h2>About</h2>
-        <p>
-          This dashboard is a plain HTML page. It describes where bots live and
-          gives you a scratchpad that never leaves the browser. Nothing here
-          starts, stops, or messages a bot.
-        </p>
-      </article>
+    <section id="gate" class="gate">
+      <div class="gate-card">
+        <form id="setup-form" novalidate>
+          <h2>Set a passcode</h2>
+          <p>Choose a passcode for the notes on this browser. Use at least 8 characters.</p>
+          <label class="field" for="new-passcode">
+            <span>Passcode</span>
+            <input id="new-passcode" name="new-passcode" type="password" autocomplete="new-password" spellcheck="false" inputmode="text">
+          </label>
+          <label class="field" for="confirm-passcode">
+            <span>Confirm passcode</span>
+            <input id="confirm-passcode" name="confirm-passcode" type="password" autocomplete="new-password" spellcheck="false" inputmode="text">
+          </label>
+          <div class="gate-actions">
+            <button type="submit" id="setup-submit">Set passcode</button>
+          </div>
+          <p id="setup-message" class="form-message" role="alert"></p>
+        </form>
 
-      <article class="card">
-        <h2>How to reach your bots</h2>
-        <p>
-          Open Grok chat and talk to the bot there. That conversation is the
-          access path. This folder is only a local reference you can open in
-          any browser.
-        </p>
-      </article>
-
-      <article class="card">
-        <h2>Status</h2>
-        <p>
-          No live connection. There is no token, inbox, or message stream on
-          this page. The only thing that changes is the note you save below,
-          and that stays in this browser.
-        </p>
-      </article>
+        <form id="signin-form" novalidate hidden>
+          <h2>Sign in</h2>
+          <p>Enter the passcode to decrypt notes saved in this browser.</p>
+          <label class="field" for="passcode">
+            <span>Passcode</span>
+            <input id="passcode" name="passcode" type="password" autocomplete="current-password" spellcheck="false" inputmode="text">
+          </label>
+          <div class="gate-actions">
+            <button type="submit" id="signin-submit">Sign in</button>
+            <button type="button" id="reset-lock" class="button-quiet">Reset</button>
+          </div>
+          <p id="signin-message" class="form-message" role="alert"></p>
+        </form>
+      </div>
     </section>
 
-    <section class="notes" aria-labelledby="notes-heading">
-      <div class="notes-heading">
-        <h2 id="notes-heading">Local notes</h2>
-        <p>Stored in this browser under the key <code>grokDashboardNotes</code>. Typing saves automatically.</p>
-      </div>
-      <label class="visually-hidden" for="notes">Local notes</label>
-      <textarea id="notes" name="notes" rows="8" placeholder="Write a reminder for yourself. It stays on this device." autocomplete="off" spellcheck="true"></textarea>
-      <div class="notes-bar">
-        <div class="notes-actions">
-          <button type="button" id="save-notes">Save</button>
-          <button type="button" id="clear-notes" class="button-quiet">Clear</button>
+    <div id="dashboard" hidden>
+      <section class="cards" aria-label="Overview">
+        <article class="card">
+          <h2>About</h2>
+          <p>
+            This dashboard is a plain HTML page. It describes where bots live and
+            gives you a scratchpad that never leaves the browser. Nothing here
+            starts, stops, or messages a bot.
+          </p>
+        </article>
+
+        <article class="card">
+          <h2>How to reach your bots</h2>
+          <p>
+            Open Grok chat and talk to the bot there. That conversation is the
+            access path. This folder is only a local reference you can open in
+            any browser.
+          </p>
+        </article>
+
+        <article class="card">
+          <h2>Status</h2>
+          <p>
+            No live connection. There is no token, inbox, or message stream on
+            this page. The note you save below stays encrypted in this browser.
+          </p>
+        </article>
+      </section>
+
+      <section class="notes" aria-labelledby="notes-heading">
+        <div class="notes-heading">
+          <h2 id="notes-heading">Local notes</h2>
+          <p>Encrypted in this browser. Typing saves automatically.</p>
         </div>
-        <p id="notes-status" class="status" role="status" aria-live="polite"></p>
-      </div>
-    </section>
+        <label class="visually-hidden" for="notes">Local notes</label>
+        <textarea id="notes" name="notes" rows="8" placeholder="Write a reminder for yourself. It stays on this device." autocomplete="off" spellcheck="true"></textarea>
+        <div class="notes-bar">
+          <div class="notes-actions">
+            <button type="button" id="save-notes">Save</button>
+            <button type="button" id="clear-notes" class="button-quiet">Clear</button>
+            <button type="button" id="lock-dashboard" class="button-quiet">Lock</button>
+          </div>
+          <p id="notes-status" class="status" role="status" aria-live="polite"></p>
+        </div>
+      </section>
+    </div>
   </main>
 
   <script src="app.js"></script>
